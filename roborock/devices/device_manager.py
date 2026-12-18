@@ -39,10 +39,14 @@ __all__ = [
     "create_device_manager",
     "UserParams",
     "DeviceManager",
+    "MapParserConfigFactory",
 ]
 
 
 DeviceCreator = Callable[[HomeData, HomeDataDevice, HomeDataProduct], RoborockDevice]
+
+MapParserConfigFactory = Callable[[HomeDataDevice], MapParserConfig]
+"""Returns the map parser configuration to use for a specific device."""
 
 
 class DeviceVersion(enum.StrEnum):
@@ -191,7 +195,7 @@ async def create_device_manager(
     user_params: UserParams,
     *,
     cache: Cache | None = None,
-    map_parser_config: MapParserConfig | None = None,
+    map_parser_config: MapParserConfig | MapParserConfigFactory | None = None,
     session: aiohttp.ClientSession | None = None,
     ready_callback: DeviceReadyCallback | None = None,
     mqtt_session_unauthorized_hook: SessionUnauthorizedHook | None = None,
@@ -202,7 +206,9 @@ async def create_device_manager(
     Args:
         user_params: Parameters for creating the user session.
         cache: Optional cache implementation to use for caching device data.
-        map_parser_config: Optional configuration for parsing maps.
+        map_parser_config: Optional configuration for parsing maps. Either a
+          single configuration shared by all devices, or a factory that returns
+          the configuration for each device.
         session: Optional aiohttp ClientSession to use for HTTP requests.
         ready_callback: Optional callback to be notified when a device is ready.
         mqtt_session_unauthorized_hook: Optional hook for MQTT session unauthorized
@@ -232,6 +238,7 @@ async def create_device_manager(
         channel: Channel
         trait: Trait
         device_cache: DeviceCache = DeviceCache(device.duid, cache)
+        device_map_parser_config = map_parser_config(device) if callable(map_parser_config) else map_parser_config
         match device.pv:
             case DeviceVersion.V1:
                 if product.category != RoborockCategory.VACUUM:
@@ -250,7 +257,7 @@ async def create_device_manager(
                     channel.add_dps_listener,
                     web_api,
                     device_cache=device_cache,
-                    map_parser_config=map_parser_config,
+                    map_parser_config=device_map_parser_config,
                     region=user_data.region,
                 )
             case DeviceVersion.A01:
@@ -262,7 +269,7 @@ async def create_device_manager(
                 if "ss" in model_part:
                     b01_q10_channel = create_b01_q10_channel(mqtt_channel)
                     channel = b01_q10_channel
-                    trait = b01.q10.create(channel, map_parser_config=map_parser_config)
+                    trait = b01.q10.create(channel, map_parser_config=device_map_parser_config)
                 elif "sc" in model_part:
                     # Q7 devices start with 'sc' in their model naming.
                     b01_q7_channel = create_b01_q7_channel(device, product, mqtt_channel)

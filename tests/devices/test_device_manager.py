@@ -15,6 +15,7 @@ from roborock.devices.cache import InMemoryCache
 from roborock.devices.device import RoborockDevice
 from roborock.devices.device_manager import UserParams, create_device_manager, create_web_api_wrapper
 from roborock.exceptions import RoborockException, RoborockInvalidCredentials
+from roborock.map.map_parser import MapParserConfig
 from roborock.testing import FakeRoborockCloud, Q10VacuumSimulator, V1VacuumSimulator
 from tests import mock_data
 
@@ -264,6 +265,23 @@ async def test_ready_callback(
     device.add_ready_callback(more_ready_device.append)
     assert len(more_ready_device) == 1
     assert more_ready_device[0].duid == "abc123"
+
+    await device_manager.close()
+
+
+async def test_map_parser_config_factory(
+    cloud: FakeRoborockCloud, fake_device: V1VacuumSimulator, patch_device_manager: None
+) -> None:
+    """Test that a map parser config factory is called for each device."""
+    map_parser_config = MapParserConfig(show_rooms=False)
+    factory = Mock(return_value=map_parser_config)
+    device_manager = await create_device_manager(USER_PARAMS, map_parser_config=factory)
+    devices = await device_manager.get_devices()
+
+    assert len(devices) == 1
+    factory.assert_called_once()
+    (home_data_device,) = factory.call_args.args
+    assert home_data_device.duid == "abc123"
 
     await device_manager.close()
 

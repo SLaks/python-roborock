@@ -61,6 +61,13 @@ class MapParserConfig:
     map_scale: int = DEFAULT_MAP_SCALE
     """Scale factor for the map."""
 
+    colors: dict[SupportedColor, Color] = field(default_factory=dict)
+    """Colors that override the default palette.
+
+    The `show_background`, `show_walls`, and `show_rooms` options take
+    precedence over these colors when they hide an element.
+    """
+
 
 @dataclass
 class ParsedMapData:
@@ -135,7 +142,7 @@ def _create_rendering_components(
     config: MapParserConfig,
 ) -> tuple[ColorsPalette, Sizes, ImageConfig]:
     """Build the shared V1 palette, scaled sizes, and image configuration."""
-    color_dicts: dict[SupportedColor, Color] = {}
+    color_dicts: dict[SupportedColor, Color] = dict(config.colors)
     room_colors: dict[str, Color] = {}
 
     if not config.show_background:

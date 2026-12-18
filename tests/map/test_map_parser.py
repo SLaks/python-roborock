@@ -8,10 +8,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PIL import Image
 from syrupy.assertion import SnapshotAssertion
+from vacuum_map_parser_base.config.color import SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 
 from roborock.exceptions import RoborockException
-from roborock.map.map_parser import MapParser, MapParserConfig, ParsedMapData, _create_image_generator
+from roborock.map.map_parser import (
+    MapParser,
+    MapParserConfig,
+    ParsedMapData,
+    _create_image_generator,
+    _create_rendering_components,
+)
 
 V1_FIXTURES_DIR = Path(__file__).resolve().parent / "testdata" / "v1"
 DEFAULT_MAP_CONFIG = MapParserConfig()
@@ -96,6 +103,35 @@ def test_map_parser_config_variants() -> None:
     img_scale1 = Image.open(io.BytesIO(result_scaled.image_content))
     assert img_scale2.width > img_scale1.width
     assert img_scale2.height > img_scale1.height
+
+
+def test_map_parser_config_colors() -> None:
+    """Test that custom colors override the default palette."""
+    palette, _, _ = _create_rendering_components(
+        MapParserConfig(colors={SupportedColor.MAP_INSIDE: (1, 2, 3), SupportedColor.PATH: (4, 5, 6)})
+    )
+    assert palette.get_color(SupportedColor.MAP_INSIDE) == (1, 2, 3)
+    assert palette.get_color(SupportedColor.PATH) == (4, 5, 6)
+
+    raw_data = (V1_FIXTURES_DIR / "s6_fw2652_with_active_segment_and_no_mop_zone.bin").read_bytes()
+    default_result = MapParser(DEFAULT_MAP_CONFIG).parse(raw_data)
+    colored_result = MapParser(MapParserConfig(colors={SupportedColor.MAP_OUTSIDE: (255, 0, 0)})).parse(raw_data)
+    assert default_result is not None
+    assert colored_result is not None
+    assert default_result.image_content != colored_result.image_content
+
+
+def test_map_parser_config_hidden_elements_override_colors() -> None:
+    """Test that hiding an element takes precedence over a custom color."""
+    palette, _, _ = _create_rendering_components(
+        MapParserConfig(
+            show_background=False,
+            show_walls=False,
+            colors={SupportedColor.MAP_OUTSIDE: (1, 2, 3), SupportedColor.MAP_WALL_V2: (4, 5, 6)},
+        )
+    )
+    assert palette.get_color(SupportedColor.MAP_OUTSIDE) == (0, 0, 0, 0)
+    assert palette.get_color(SupportedColor.MAP_WALL_V2) == (0, 0, 0, 0)
 
 
 def test_map_parser_rendering_failure() -> None:
