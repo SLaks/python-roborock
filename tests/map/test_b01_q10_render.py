@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from vacuum_map_parser_base.config.color import SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.size import Size, Sizes
 from vacuum_map_parser_base.map_data import MapData, Point
@@ -164,6 +165,61 @@ def test_render_respects_wall_and_room_visibility(
         grid=bytes([243, 240, 249, 8]),
     )
     config = MapParserConfig(show_walls=show_walls, show_rooms=show_rooms)
+    image = Image.open(io.BytesIO(_render(packet, config=config)))
+    scale = config.map_scale
+    assert [image.getpixel((i * scale, 0)) for i in range(4)] == expected_pixels
+
+
+@pytest.mark.parametrize(
+    ("show_background", "show_walls", "show_rooms", "expected_pixels"),
+    [
+        pytest.param(
+            True,
+            True,
+            True,
+            [(10, 20, 30, 255), (40, 50, 60, 255), (70, 80, 90, 255), (133, 193, 233, 255)],
+            id="all_visible",
+        ),
+        pytest.param(
+            False,
+            True,
+            True,
+            [(0, 0, 0, 0), (40, 50, 60, 255), (70, 80, 90, 255), (133, 193, 233, 255)],
+            id="background_hidden",
+        ),
+        pytest.param(
+            True,
+            False,
+            False,
+            [(10, 20, 30, 255), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)],
+            id="walls_and_rooms_hidden_stay_transparent",
+        ),
+    ],
+)
+def test_render_respects_custom_colors(
+    show_background: bool,
+    show_walls: bool,
+    show_rooms: bool,
+    expected_pixels: list[tuple[int, int, int, int]],
+) -> None:
+    """Base-grid rendering applies custom floor, wall, and background colors."""
+    packet = Q10MapPacket(
+        kind=Q10MapPacketKind.CURRENT,
+        map_id=1,
+        width=4,
+        height=1,
+        grid=bytes([243, 240, 249, 8]),
+    )
+    config = MapParserConfig(
+        show_background=show_background,
+        show_walls=show_walls,
+        show_rooms=show_rooms,
+        colors={
+            SupportedColor.MAP_OUTSIDE: (10, 20, 30),
+            SupportedColor.MAP_INSIDE: (40, 50, 60),
+            SupportedColor.GREY_WALL: (70, 80, 90),
+        },
+    )
     image = Image.open(io.BytesIO(_render(packet, config=config)))
     scale = config.map_scale
     assert [image.getpixel((i * scale, 0)) for i in range(4)] == expected_pixels

@@ -45,7 +45,7 @@ __all__ = [
 
 DeviceCreator = Callable[[HomeData, HomeDataDevice, HomeDataProduct], RoborockDevice]
 
-MapParserConfigFactory = Callable[[HomeDataDevice], MapParserConfig]
+MapParserConfigFactory = Callable[[HomeDataDevice], MapParserConfig | None]
 """Returns the map parser configuration to use for a specific device."""
 
 
@@ -238,7 +238,10 @@ async def create_device_manager(
         channel: Channel
         trait: Trait
         device_cache: DeviceCache = DeviceCache(device.duid, cache)
-        device_map_parser_config = map_parser_config(device) if callable(map_parser_config) else map_parser_config
+
+        def resolve_map_parser_config() -> MapParserConfig | None:
+            return map_parser_config(device) if callable(map_parser_config) else map_parser_config
+
         match device.pv:
             case DeviceVersion.V1:
                 if product.category != RoborockCategory.VACUUM:
@@ -257,7 +260,7 @@ async def create_device_manager(
                     channel.add_dps_listener,
                     web_api,
                     device_cache=device_cache,
-                    map_parser_config=device_map_parser_config,
+                    map_parser_config=resolve_map_parser_config(),
                     region=user_data.region,
                 )
             case DeviceVersion.A01:
@@ -269,7 +272,7 @@ async def create_device_manager(
                 if "ss" in model_part:
                     b01_q10_channel = create_b01_q10_channel(mqtt_channel)
                     channel = b01_q10_channel
-                    trait = b01.q10.create(channel, map_parser_config=device_map_parser_config)
+                    trait = b01.q10.create(channel, map_parser_config=resolve_map_parser_config())
                 elif "sc" in model_part:
                     # Q7 devices start with 'sc' in their model naming.
                     b01_q7_channel = create_b01_q7_channel(device, product, mqtt_channel)

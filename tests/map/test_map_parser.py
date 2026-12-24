@@ -127,11 +127,14 @@ def test_map_parser_config_hidden_elements_override_colors() -> None:
         MapParserConfig(
             show_background=False,
             show_walls=False,
+            show_rooms=False,
             colors={SupportedColor.MAP_OUTSIDE: (1, 2, 3), SupportedColor.MAP_WALL_V2: (4, 5, 6)},
         )
     )
     assert palette.get_color(SupportedColor.MAP_OUTSIDE) == (0, 0, 0, 0)
     assert palette.get_color(SupportedColor.MAP_WALL_V2) == (0, 0, 0, 0)
+    assert palette.get_room_color("1") == (0, 0, 0, 0)
+    assert palette.get_room_color("32") == (0, 0, 0, 0)
 
 
 def test_map_parser_rendering_failure() -> None:

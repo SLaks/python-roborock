@@ -272,7 +272,33 @@ async def test_ready_callback(
 async def test_map_parser_config_factory(
     cloud: FakeRoborockCloud, fake_device: V1VacuumSimulator, patch_device_manager: None
 ) -> None:
-    """Test that a map parser config factory is called for each device."""
+    """Test that a map parser config factory is called only for map-capable devices."""
+    home_data = cloud.web_api.get_default_home_data()
+    cloud.web_api.set_homes_response(
+        replace(
+            home_data,
+            devices=[
+                *home_data.devices,
+                HomeDataDevice(
+                    duid="unsupported_duid",
+                    name="Unsupported",
+                    local_key=mock_data.LOCAL_KEY,
+                    product_id="unsupported_prod",
+                    pv="unknown-pv",
+                ),
+            ],
+            products=[
+                *home_data.products,
+                HomeDataProduct(
+                    id="unsupported_prod",
+                    name="Unsupported Model",
+                    model="roborock.vacuum.unknown",
+                    category=RoborockCategory.VACUUM,
+                ),
+            ],
+        )
+    )
+
     map_parser_config = MapParserConfig(show_rooms=False)
     factory = Mock(return_value=map_parser_config)
     device_manager = await create_device_manager(USER_PARAMS, map_parser_config=factory)
@@ -282,6 +308,20 @@ async def test_map_parser_config_factory(
     factory.assert_called_once()
     (home_data_device,) = factory.call_args.args
     assert home_data_device.duid == "abc123"
+
+    await device_manager.close()
+
+
+async def test_map_parser_config_factory_returns_none(
+    cloud: FakeRoborockCloud, fake_device: V1VacuumSimulator, patch_device_manager: None
+) -> None:
+    """Test that a map parser config factory may return None to use defaults."""
+    factory = Mock(return_value=None)
+    device_manager = await create_device_manager(USER_PARAMS, map_parser_config=factory)
+    devices = await device_manager.get_devices()
+
+    assert len(devices) == 1
+    factory.assert_called_once()
 
     await device_manager.close()
 

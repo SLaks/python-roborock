@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from PIL import Image
-from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
+from vacuum_map_parser_base.config.color import Color, ColorsPalette, SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Size, Sizes
@@ -478,8 +478,10 @@ def _render_base_grid(packet: Q10MapPacket, *, config: MapParserConfig) -> Image
     palette = _build_palette(
         packet.grid,
         packet.width,
+        show_background=config.show_background,
         show_walls=config.show_walls,
         show_rooms=config.show_rooms,
+        colors=tuple(sorted(config.colors.items())),
     )
     p_img = Image.frombytes("P", (packet.width, packet.height), packet.grid)
     p_img.putpalette(palette, rawmode="RGBA")
@@ -504,29 +506,36 @@ def _build_palette(
     grid: bytes,
     width: int,
     *,
+    show_background: bool = True,
     show_walls: bool = True,
     show_rooms: bool = True,
+    colors: tuple[tuple[SupportedColor, Color], ...] = (),
 ) -> bytes:
     """Map Q10 cells onto the same colors used by the V1 map renderer."""
 
     def room_id(value: int) -> int | None:
         return max(1, value // 4) if 0 < value < Q10_WALL_THRESHOLD else None
 
-    colors = ColorsPalette()
-    outside = (0, 0, 0, 0)
-    palette = [outside] * 256
+    color_overrides = dict(colors)
+    palette_colors = ColorsPalette(color_overrides)
+    transparent = (0, 0, 0, 0)
+    palette = [transparent] * 256
+    if show_background and (outside_color := color_overrides.get(SupportedColor.MAP_OUTSIDE)) is not None:
+        outside = _opaque(outside_color)
+        palette[0] = outside
+        palette[Q10_BACKGROUND_VALUE] = outside
     if show_rooms:
         room_colors = adjacency_aware_room_colors(
             grid,
             width,
-            colors,
+            palette_colors,
             room_id,
         )
         for value in {value for value in grid if 0 < value < Q10_WALL_THRESHOLD}:
             palette[value] = _opaque(room_colors[max(1, value // 4)])
-        palette[Q10_UNSEGMENTED_FLOOR_VALUE] = _opaque(colors.get_color(SupportedColor.MAP_INSIDE))
+        palette[Q10_UNSEGMENTED_FLOOR_VALUE] = _opaque(palette_colors.get_color(SupportedColor.MAP_INSIDE))
     if show_walls:
-        wall = _opaque(colors.get_color(SupportedColor.GREY_WALL))
+        wall = _opaque(palette_colors.get_color(SupportedColor.GREY_WALL))
         for value in range(Q10_WALL_THRESHOLD, 256):
             if value not in (Q10_UNSEGMENTED_FLOOR_VALUE, Q10_BACKGROUND_VALUE):
                 palette[value] = wall

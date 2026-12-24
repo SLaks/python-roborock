@@ -154,7 +154,7 @@ def _create_rendering_components(
         color_dicts[SupportedColor.MAP_WALL_V2] = (0, 0, 0, 0)
 
     if not config.show_rooms:
-        room_colors = {str(room_id): (0, 0, 0, 0) for room_id in range(1, 32)}
+        room_colors = dict.fromkeys(ColorsPalette.ROOM_COLORS, (0, 0, 0, 0))
 
     return (
         ColorsPalette(color_dicts, room_colors),
